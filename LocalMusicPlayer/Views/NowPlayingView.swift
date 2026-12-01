@@ -30,6 +30,8 @@ struct NowPlayingView: View {
     @State private var showAirPlayMenu = false
     /// 音量变化的临时动画标记（按硬件音量键时触发脉冲放大）
     @State private var volumePulse = false
+    /// 是否显示自绘音量 HUD 浮层
+    @State private var showVolumeHUD = false
     /// 监听系统输出音量（硬件音量键变化）
     @StateObject private var volumeObserver = VolumeObserver()
 
@@ -71,6 +73,13 @@ struct NowPlayingView: View {
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 8)
+
+            // 自绘音量 HUD 浮层（按音量键时弹出，几秒后消失）
+            if showVolumeHUD {
+                VolumeHUD(volume: volume)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .zIndex(10)
+            }
         }
         .animation(.easeInOut(duration: 0.3), value: showLyrics)
         .preferredColorScheme(.dark)
@@ -88,9 +97,19 @@ struct NowPlayingView: View {
                 volume = newVolume
                 volumePulse = true
             }
+            // 弹出音量 HUD
+            withAnimation(.easeOut(duration: 0.2)) {
+                showVolumeHUD = true
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
                 withAnimation(.easeOut(duration: 0.2)) {
                     volumePulse = false
+                }
+            }
+            // 1.2 秒后自动隐藏 HUD
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) {
+                withAnimation(.easeIn(duration: 0.25)) {
+                    showVolumeHUD = false
                 }
             }
         }
@@ -330,5 +349,40 @@ final class VolumeObserver: ObservableObject {
     func stop() {
         observation?.invalidate()
         observation = nil
+    }
+}
+
+/// 自绘音量 HUD 浮层：按音量键时在顶部弹出，显示喇叭图标 + 音量填充条
+struct VolumeHUD: View {
+    let volume: Float
+
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: speakerIcon(for: volume))
+                    .font(.subheadline)
+                    .foregroundStyle(.white)
+                // 音量填充条
+                GeometryReader { geo in
+                    let w = geo.size.width
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(0.25))
+                        Capsule().fill(Color.white)
+                            .frame(width: w * CGFloat(volume))
+                    }
+                }
+                .frame(width: 140, height: 5)
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.vertical, 12)
+        .background(
+            Capsule()
+                .fill(Color.black.opacity(0.55))
+                .background(.ultraThinMaterial, in: Capsule())
+        )
+        .frame(maxWidth: .infinity)
+        .padding(.top, 8)
+        .padding(.horizontal, 60)
     }
 }
