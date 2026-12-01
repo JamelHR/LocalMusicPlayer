@@ -139,16 +139,18 @@ struct PlaybackControls: View {
     }
 }
 
-/// Apple Music 风格细线进度条：半透明轨道 + 亮白已播放段，无默认 thumb 圆形块
+/// Apple Music 风格进度条：细轨道 + 亮白已播放段 + 白色实心圆点 thumb
 struct SlimProgressBar: View {
     @Binding var value: Double
     var range: ClosedRange<Double>
     var trackHeight: CGFloat = 3
+    var thumbSize: CGFloat = 16
 
     var body: some View {
         GeometryReader { geo in
             let width = geo.size.width
             let ratio = width * CGFloat((value - range.lowerBound) / (range.upperBound - range.lowerBound))
+            let clampedRatio = max(0, min(ratio, width))
             ZStack(alignment: .leading) {
                 // 未播放轨道
                 Capsule()
@@ -157,7 +159,12 @@ struct SlimProgressBar: View {
                 // 已播放段
                 Capsule()
                     .fill(Color.white)
-                    .frame(width: max(0, min(ratio, width)), height: trackHeight)
+                    .frame(width: clampedRatio, height: trackHeight)
+                // 白色实心圆点 thumb
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: thumbSize, height: thumbSize)
+                    .offset(x: clampedRatio - thumbSize / 2)
             }
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
