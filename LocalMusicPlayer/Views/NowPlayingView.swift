@@ -4,10 +4,12 @@ import QuartzCore
 import AVFoundation
 import MediaPlayer
 
-/// 沉浸式正在播放页：封面色渐变背景 + 逐行歌词高亮 + 进度 + 控制 + 音量（120Hz ProMotion）
+/// 沉浸式正在播放页：封面色渐变背景 + 歌词 + 进度 + 控制 + 音量（120Hz ProMotion）
+/// 参考 Apple Music：无顶部返回/更多按钮，整体沉浸
 struct NowPlayingView: View {
     @EnvironmentObject var player: PlayerEngine
     @State private var volume: Float = AVAudioSession.sharedInstance().outputVolume
+    @State private var showArtistMenu = false
 
     var body: some View {
         ZStack {
@@ -18,11 +20,18 @@ struct NowPlayingView: View {
             }
 
             VStack(spacing: 0) {
-                header
-                Spacer()
+                // 顶部留出 grabber 位置（由外层 PlayerSheet 提供）
+                Spacer(minLength: 0)
+
                 artworkAndInfo
-                Spacer()
+                    .padding(.top, 12)
+
+                Spacer(minLength: 0)
+
                 lyricsSection
+
+                Spacer(minLength: 0)
+
                 progressSection
                 controls
                 volumeSection
@@ -36,31 +45,7 @@ struct NowPlayingView: View {
         .onDisappear { ProMotionManager.shared.restore() }
     }
 
-    private var header: some View {
-        HStack {
-            Button {
-                // 返回由外层 fullScreenCover 控制
-            } label: {
-                Image(systemName: "chevron.down")
-                    .font(.title3)
-                    .foregroundStyle(.white)
-            }
-            Spacer()
-            Text(player.currentSong?.album ?? "")
-                .font(.caption)
-                .foregroundStyle(.white.opacity(0.7))
-            Spacer()
-            Menu {
-                Button {} label: { Label("前往艺人", systemImage: "mic") }
-                Button {} label: { Label("前往专辑", systemImage: "square.stack") }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.title3)
-                    .foregroundStyle(.white)
-            }
-        }
-        .padding(.top, 8)
-    }
+    // MARK: - 封面 + 歌曲信息（点击歌手弹出菜单）
 
     private var artworkAndInfo: some View {
         VStack(spacing: 16) {
@@ -75,10 +60,15 @@ struct NowPlayingView: View {
                             .fontWeight(.bold)
                             .foregroundStyle(.white)
                             .lineLimit(1)
-                        Text(song.displayArtist)
-                            .font(.subheadline)
-                            .foregroundStyle(.white.opacity(0.7))
-                            .lineLimit(1)
+                        // 点击歌手弹出「前往艺人/前往专辑」
+                        Button {
+                            showArtistMenu = true
+                        } label: {
+                            Text(song.displayArtist)
+                                .font(.subheadline)
+                                .foregroundStyle(.white.opacity(0.7))
+                                .lineLimit(1)
+                        }
                     }
                     Spacer()
                     Button {} label: {
@@ -90,13 +80,22 @@ struct NowPlayingView: View {
                 .padding(.horizontal, 4)
             }
         }
+        .confirmationDialog("", isPresented: $showArtistMenu, titleVisibility: .hidden) {
+            if let song = player.currentSong {
+                Button("前往艺人 · \(song.displayArtist)") {}
+                Button("前往专辑 · \(song.album)") {}
+            }
+            Button("取消", role: .cancel) {}
+        }
     }
+
+    // MARK: - 歌词
 
     @ViewBuilder
     private var lyricsSection: some View {
         if let song = player.currentSong, song.hasLyrics {
             LyricsView(lyrics: song.lyrics, currentTime: player.currentTime)
-                .frame(height: 150)
+                .frame(maxHeight: 200)
         } else {
             Text(player.currentSong == nil ? "" : "暂无歌词")
                 .font(.subheadline)
@@ -104,6 +103,8 @@ struct NowPlayingView: View {
                 .frame(height: 80)
         }
     }
+
+    // MARK: - 进度
 
     private var progressSection: some View {
         VStack(spacing: 8) {
