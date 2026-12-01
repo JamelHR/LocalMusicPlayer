@@ -1,11 +1,12 @@
 import SwiftUI
 
-/// 根视图：Tab 结构 + 胶囊底栏 + 可下拉的全屏播放器（Apple Music 式交互）
+/// 根视图：Tab 结构 + 胶囊底栏 + 可下拉的全屏播放器（Apple Music 式共享元素过渡）
 struct RootView: View {
     @EnvironmentObject var library: MusicLibrary
     @EnvironmentObject var player: PlayerEngine
     @State private var selectedTab: Tab = .library
     @State private var playerExpanded = false
+    @Namespace private var playerNamespace
 
     enum Tab: Hashable {
         case library, nowPlaying, search
@@ -29,19 +30,16 @@ struct RootView: View {
 
             // 胶囊迷你播放器底栏
             if player.currentSong != nil && !playerExpanded {
-                MiniPlayerBar()
+                MiniPlayerBar(namespace: playerNamespace, onExpand: expandPlayer)
                     .padding(.horizontal, 12)
                     .padding(.bottom, 0)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .onTapGesture {
-                        expandPlayer()
-                    }
             }
         }
-        // 覆盖式全屏播放器（Apple Music 式平滑展开/收起）
+        // 覆盖式全屏播放器（共享元素封面过渡）
         .overlay {
             if playerExpanded {
-                PlayerSheet(isExpanded: $playerExpanded)
+                PlayerSheet(namespace: playerNamespace, isExpanded: $playerExpanded)
                     .transition(.opacity)
             }
         }

@@ -4,12 +4,29 @@ import QuartzCore
 import AVFoundation
 import MediaPlayer
 
-/// 沉浸式正在播放页：封面色渐变背景 + 歌词 + 进度 + 控制 + 音量（120Hz ProMotion）
-/// 参考 Apple Music：无顶部返回/更多按钮，整体沉浸
+/// 可选 namespace 的 matchedGeometryEffect 便捷方法（无 namespace 时不做共享元素动画）
+extension View {
+    @ViewBuilder
+    func matchedGeometryEffectIf(namespace: Namespace.ID?, id: String) -> some View {
+        if let namespace {
+            self.matchedGeometryEffect(id: id, in: namespace)
+        } else {
+            self
+        }
+    }
+}
+
+/// 沉浸式正在播放页：封面色渐变背景 + 封面/歌词切换 + 进度 + 控制 + 音量（120Hz ProMotion）
+/// 参考 Apple Music：无顶部返回/更多按钮，底部按钮区含 AirPlay、歌词切换、队列
 struct NowPlayingView: View {
     @EnvironmentObject var player: PlayerEngine
+    var namespace: Namespace.ID? = nil
     @State private var volume: Float = AVAudioSession.sharedInstance().outputVolume
     @State private var showArtistMenu = false
+    /// 是否显示歌词视图（false = 封面大图，true = 歌词）
+    @State private var showLyrics = false
+    /// AirPlay 设备选择菜单
+    @State private var showAirPlayMenu = false
 
     var body: some View {
         ZStack {
@@ -20,15 +37,25 @@ struct NowPlayingView: View {
             }
 
             VStack(spacing: 0) {
-                // 顶部留出 grabber 位置（由外层 PlayerSheet 提供）
                 Spacer(minLength: 0)
 
-                artworkAndInfo
-                    .padding(.top, 12)
-
-                Spacer(minLength: 0)
-
-                lyricsSection
+                // 主体：封面视图 / 歌词视图 切换
+                Group {
+                    if showLyrics {
+                        lyricsSection
+                            .transition(.asymmetric(
+                                insertion: .opacity.combined(with: .move(edge: .bottom)),
+                                removal: .opacity
+                            ))
+                    } else {
+                        artworkAndInfo
+                            .transition(.asymmetric(
+                                insertion: .opacity.combined(with: .move(edge: .top)),
+                                removal: .opacity
+                            ))
+                    }
+                }
+                .frame(maxHeight: .infinity)
 
                 Spacer(minLength: 0)
 
@@ -40,6 +67,7 @@ struct NowPlayingView: View {
             .padding(.horizontal, 24)
             .padding(.bottom, 8)
         }
+        .animation(.easeInOut(duration: 0.3), value: showLyrics)
         .preferredColorScheme(.dark)
         .onAppear { ProMotionManager.shared.enableHighRefresh() }
         .onDisappear { ProMotionManager.shared.restore() }
@@ -50,9 +78,10 @@ struct NowPlayingView: View {
     private var artworkAndInfo: some View {
         VStack(spacing: 16) {
             if let song = player.currentSong {
-                ArtworkView(data: song.artworkData, size: 260)
+                ArtworkView(data: song.artworkData, size: 300)
                     .cornerRadius(12)
                     .shadow(color: .black.opacity(0.4), radius: 20, y: 10)
+                    .matchedGeometryEffectIf(namespace: namespace, id: "artwork")
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(song.displayTitle)
@@ -95,12 +124,16 @@ struct NowPlayingView: View {
     private var lyricsSection: some View {
         if let song = player.currentSong, song.hasLyrics {
             LyricsView(lyrics: song.lyrics, currentTime: player.currentTime)
-                .frame(maxHeight: 200)
         } else {
-            Text(player.currentSong == nil ? "" : "暂无歌词")
-                .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.6))
-                .frame(height: 80)
+            VStack(spacing: 8) {
+                Image(systemName: "music.note")
+                    .font(.largeTitle)
+                    .foregroundStyle(.white.opacity(0.4))
+                Text("暂无歌词")
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.6))
+            }
+            .frame(maxHeight: .infinity)
         }
     }
 
@@ -161,20 +194,36 @@ struct NowPlayingView: View {
         }
     }
 
+    // MARK: - 底部按钮区（复刻参考视频：AirPlay / 歌词切换 / 队列）
+
     private var bottomActions: some View {
         HStack {
-            Button {} label: {
-                Image(systemName: "quote.bubble")
-                    .font(.title3)
-                    .foregroundStyle(.white.opacity(0.85))
-            }
-            Spacer()
-            Button {} label: {
+            // 隔空播放 / AirPlay
+            Button {
+                showAirPlayMenu = true
+            } label: {
                 Image(systemName: "airplayaudio")
                     .font(.title3)
                     .foregroundStyle(.white.opacity(0.85))
             }
+
             Spacer()
+
+            // 歌词切换（高亮态）
+            Button {
+                withAnimation(.easeInOut(duration: 0.3)) {
+                    showLyrics.toggle()
+                }
+            } label: {
+                Image(systemName: "quote.bubble")
+                    .font(.title3)
+                    .fontWeight(showLyrics ? .bold : .regular)
+                    .foregroundStyle(showLyrics ? .white : .white.opacity(0.55))
+            }
+
+            Spacer()
+
+            // 队列
             Button {} label: {
                 Image(systemName: "list.bullet")
                     .font(.title3)
@@ -182,6 +231,36 @@ struct NowPlayingView: View {
             }
         }
         .padding(.top, 16)
+        .sheet(isPresented: $showAirPlayMenu) {
+            AirPlayPickerView()
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
+    }
+}
+
+/// 隔空播放设备选择面板（复刻参考视频里的底部上滑菜单）
+struct AirPlayPickerView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("扬声器与电视") {
+                    Label("iPhone", systemImage: "iphone")
+                    Label("客厅 Apple TV", systemImage: "appletv")
+                    Label("卧室 HomePod", systemImage: "homepodmini")
+                }
+            }
+            .navigationTitle("隔空播放")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("完成") { dismiss() }
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
     }
 }
 

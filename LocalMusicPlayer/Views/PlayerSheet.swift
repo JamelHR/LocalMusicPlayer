@@ -1,10 +1,12 @@
 import SwiftUI
 
-/// 全屏播放器卡片：Apple Music 式底部卡片。
-/// - 出现时从底部平滑升起并放大
+/// 全屏播放器卡片：Apple Music 式共享元素过渡
+/// - 封面通过 matchedGeometryEffect 与迷你条连续位移+缩放（共享元素）
+/// - 背景从列表页交叉淡变为播放器深色背景
 /// - 下拉手势：面板随手指下滑、缩小，松手超过阈值则收起，否则回弹
 struct PlayerSheet: View {
     @EnvironmentObject var player: PlayerEngine
+    var namespace: Namespace.ID
     @Binding var isExpanded: Bool
 
     @State private var dragOffset: CGFloat = 0
@@ -15,8 +17,8 @@ struct PlayerSheet: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            // 下层内容模糊遮罩
-            Color.black.opacity(0.35)
+            // 底部模糊遮罩（交叉淡入，随进度调整透明度，避免硬切）
+            Color.black.opacity(0.35 * Double(progress))
                 .ignoresSafeArea()
                 .onTapGesture {
                     collapsePlayer()
@@ -30,7 +32,7 @@ struct PlayerSheet: View {
                     .padding(.top, 10)
                     .padding(.bottom, 4)
 
-                NowPlayingView()
+                NowPlayingView(namespace: namespace)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(

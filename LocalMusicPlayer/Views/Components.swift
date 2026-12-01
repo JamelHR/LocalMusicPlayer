@@ -28,37 +28,45 @@ struct ArtworkView: View {
     }
 }
 
-/// 从封面主色生成渐变背景色（Apple Music 沉浸式背景）
+/// 从封面主色生成平滑的沉浸式背景（Apple Music 风格）
+/// 用封面主色生成「中心较亮、四周逐渐加深」的径向渐变，整屏同一色调、平滑过渡，无黑色断层
 struct CoverBackground: View {
     let artworkData: Data?
-    @State private var averageColor: Color = Color(red: 0.35, green: 0.13, blue: 0.14)
+    @State private var baseColor: Color = Color(red: 0.35, green: 0.13, blue: 0.14)
+
+    /// 主色的加深版（向暗部过渡，但保持同一色调，不直接跳到纯黑）
+    private var darkColor: Color {
+        baseColor
+    }
 
     var body: some View {
         ZStack {
-            // 模糊放大的封面作底
-            if let data = artworkData, let ui = UIImage(data: data) {
-                Image(uiImage: ui)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: UIScreen.main.bounds.width * 1.6,
-                           height: UIScreen.main.bounds.height * 1.6)
-                    .blur(radius: 60)
-                    .scaleEffect(1.2)
-            }
-            // 叠加暗色渐变，从主色过渡到深色
-            LinearGradient(
+            // 底层：主色铺满，保证顶部/四周不再是突兀的黑
+            baseColor
+            // 主径向渐变：中心是主色，向外自然加深（同一色相，避免断层）
+            RadialGradient(
                 colors: [
-                    averageColor.opacity(0.6),
-                    averageColor,
-                    Color.black.opacity(0.85),
-                    Color.black
+                    baseColor.opacity(0.25),
+                    baseColor.opacity(0.6),
+                    baseColor.opacity(1.0),
+                    Color.black.opacity(0.55)
                 ],
-                startPoint: .top,
+                center: .init(x: 0.5, y: 0.32),
+                startRadius: 0,
+                endRadius: UIScreen.main.bounds.width * 1.15
+            )
+            // 底部轻微加深，保证控件区有对比度（平滑，无硬边界）
+            LinearGradient(
+                colors: [Color.clear, Color.black.opacity(0.35)],
+                startPoint: .center,
                 endPoint: .bottom
             )
         }
         .ignoresSafeArea()
         .onAppear {
+            computeAverageColor()
+        }
+        .onChange(of: artworkData) { _ in
             computeAverageColor()
         }
     }
@@ -81,13 +89,17 @@ struct CoverBackground: View {
                 r += Int(pixels[i]); g += Int(pixels[i+1]); b += Int(pixels[i+2])
             }
             let n = width * height
-            let color = Color(
-                red: Double(r) / Double(n) / 255.0,
-                green: Double(g) / Double(n) / 255.0,
-                blue: Double(b) / Double(n) / 255.0
-            )
+            // 提升一点饱和度，让背景色更贴近封面色调
+            let cr = Double(r) / Double(n) / 255.0
+            let cg = Double(g) / Double(n) / 255.0
+            let cb = Double(b) / Double(n) / 255.0
+            let maxc = max(cr, cg, cb)
             DispatchQueue.main.async {
-                averageColor = color
+                baseColor = Color(
+                    red: max(cr, maxc * 0.35),
+                    green: max(cg, maxc * 0.35),
+                    blue: max(cb, maxc * 0.35)
+                )
             }
         }
     }

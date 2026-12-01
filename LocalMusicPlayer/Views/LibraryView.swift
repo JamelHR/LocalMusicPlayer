@@ -16,7 +16,6 @@ struct LibraryView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     menuSection
-                    recentlyAddedSection
                 }
             }
             .background(Color(.systemGroupedBackground))
@@ -75,56 +74,5 @@ struct LibraryView: View {
         }
         .background(Color(.systemBackground))
     }
-
-    private var recentlyAddedSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("最近添加")
-                .font(.title2)
-                .fontWeight(.bold)
-                .padding(.horizontal, 20)
-                .padding(.top, 24)
-
-            if library.songs.isEmpty {
-                EmptyLibraryView()
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 16) {
-                        ForEach(Array(library.songs.prefix(20))) { song in
-                            SongArtworkCard(song: song)
-                        }
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 20)
-                }
-            }
-        }
-    }
 }
 
-/// 专辑封面卡片（最近添加网格）
-struct SongArtworkCard: View {
-    @EnvironmentObject var player: PlayerEngine
-    let song: Song
-
-    var body: some View {
-        Button {
-            player.play(song)
-        } label: {
-            VStack(alignment: .leading, spacing: 6) {
-                ArtworkView(data: song.artworkData, size: 150)
-                    .cornerRadius(8)
-                Text(song.displayTitle)
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                Text(song.displayArtist)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            .frame(width: 150, alignment: .leading)
-        }
-        .buttonStyle(.plain)
-    }
-}
