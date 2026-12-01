@@ -25,48 +25,6 @@ struct SongListView: View {
         .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "在歌曲中查找")
         .navigationTitle("歌曲")
         .navigationBarTitleDisplayMode(.large)
-        .toolbar {
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Menu {
-                    Button { playAll() } label: { Label("播放", systemImage: "play.fill") }
-                    Button { playShuffled() } label: { Label("随机播放", systemImage: "shuffle") }
-                } label: {
-                    Image(systemName: "arrow.up.arrow.down")
-                        .foregroundStyle(Color.accentColor)
-                }
-            }
-        }
-        .safeAreaInset(edge: .top) {
-            if !filteredSongs.isEmpty {
-                HStack(spacing: 12) {
-                    Button(action: playAll) {
-                        Label("播放", systemImage: "play.fill")
-                    }
-                    Button(action: playShuffled) {
-                        Label("随机播放", systemImage: "shuffle")
-                    }
-                }
-                .font(.subheadline)
-                .fontWeight(.medium)
-                .buttonStyle(.bordered)
-                .tint(Color.accentColor)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(.systemBackground))
-            }
-        }
-    }
-
-    private func playAll() {
-        guard !filteredSongs.isEmpty else { return }
-        player.playQueue(filteredSongs, startAt: 0)
-    }
-
-    private func playShuffled() {
-        guard !filteredSongs.isEmpty else { return }
-        let shuffled = filteredSongs.shuffled()
-        player.playQueue(shuffled, startAt: 0)
     }
 }
 
