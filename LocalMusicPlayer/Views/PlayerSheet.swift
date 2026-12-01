@@ -1,16 +1,26 @@
 import SwiftUI
 
-/// 全屏播放器卡片：从底部升起的大圆角 sheet，顶部 grabber，支持下拉收起
+/// 全屏播放器卡片：Apple Music 式底部卡片。
+/// - 出现时从底部平滑升起并放大
+/// - 下拉手势：面板随手指下滑、缩小，松手超过阈值则收起，否则回弹
 struct PlayerSheet: View {
     @EnvironmentObject var player: PlayerEngine
-    @Environment(\.dismiss) private var dismiss
+    @Binding var isExpanded: Bool
+
     @State private var dragOffset: CGFloat = 0
+    @State private var appeared = false
+
+    private let collapsedScale: CGFloat = 0.86
+    private let collapsedCorner: CGFloat = 20
 
     var body: some View {
         ZStack(alignment: .top) {
-            // 背景内容（下层列表的模糊）
-            Color.black.opacity(0.4)
+            // 下层内容模糊遮罩
+            Color.black.opacity(0.35)
                 .ignoresSafeArea()
+                .onTapGesture {
+                    collapsePlayer()
+                }
 
             VStack(spacing: 0) {
                 // grabber 指示条
@@ -18,38 +28,84 @@ struct PlayerSheet: View {
                     .fill(Color.white.opacity(0.5))
                     .frame(width: 40, height: 5)
                     .padding(.top, 10)
+                    .padding(.bottom, 4)
 
                 NowPlayingView()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(Color.clear)
+                RoundedRectangle(cornerRadius: effectiveCorner, style: .continuous)
+                    .fill(Color.black)
                     .ignoresSafeArea(edges: .bottom)
             )
-            .offset(y: max(0, dragOffset))
-            .gesture(
-                DragGesture()
-                    .onChanged { value in
-                        if value.translation.height > 0 {
-                            dragOffset = value.translation.height
-                        }
+            .clipShape(RoundedRectangle(cornerRadius: effectiveCorner, style: .continuous))
+            .scaleEffect(effectiveScale)
+            .offset(y: effectiveOffset)
+            .gesture(dragGesture)
+            .onAppear {
+                // 从底部升起动画
+                dragOffset = UIScreen.main.bounds.height
+                withAnimation(.spring(response: 0.5, dampingFraction: 0.88)) {
+                    dragOffset = 0
+                    appeared = true
+                }
+            }
+        }
+    }
+
+    // MARK: - 手势驱动
+
+    private var dragGesture: some Gesture {
+        DragGesture()
+            .onChanged { value in
+                if value.translation.height > 0 {
+                    dragOffset = value.translation.height
+                }
+            }
+            .onEnded { value in
+                let threshold = UIScreen.main.bounds.height * 0.22
+                if value.translation.height > threshold ||
+                   value.predictedEndTranslation.height > threshold * 1.5 {
+                    collapsePlayer()
+                } else {
+                    withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
+                        dragOffset = 0
                     }
-                    .onEnded { value in
-                        if value.translation.height > 150 || value.predictedEndTranslation.height > 300 {
-                            withAnimation(.easeOut(duration: 0.25)) {
-                                dragOffset = 800
-                            }
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                                dismiss()
-                            }
-                        } else {
-                            withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
-                                dragOffset = 0
-                            }
-                        }
-                    }
-            )
+                }
+            }
+    }
+
+    /// 下滑进度（0 收起 ~ 1 展开）
+    private var progress: CGFloat {
+        let h = UIScreen.main.bounds.height
+        return max(0, min(1, 1 - dragOffset / h))
+    }
+
+    /// 收起时面板整体向下位移
+    private var effectiveOffset: CGFloat {
+        if appeared { return max(0, dragOffset) }
+        return dragOffset
+    }
+
+    /// 收起时面板略微缩小
+    private var effectiveScale: CGFloat {
+        return 1.0 - (1.0 - collapsedScale) * (1.0 - progress)
+    }
+
+    /// 收起时圆角变大
+    private var effectiveCorner: CGFloat {
+        return collapsedCorner + (0 - collapsedCorner) * progress
+    }
+
+    private func collapsePlayer() {
+        let h = UIScreen.main.bounds.height
+        withAnimation(.easeOut(duration: 0.28)) {
+            dragOffset = h
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
+            isExpanded = false
+            dragOffset = 0
+            appeared = false
         }
     }
 }
