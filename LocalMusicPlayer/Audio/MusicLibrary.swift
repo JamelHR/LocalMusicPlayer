@@ -34,20 +34,25 @@ final class MusicLibrary: ObservableObject {
     func seedDemoSongsIfNeeded() {
         ensureMusicFolder()
         let folder = musicFolderURL
-        guard let bundleURL = Bundle.main.resourceURL?.appendingPathComponent("DemoMusic", isDirectory: true) else {
-            return
-        }
         let seededMarker = folder.appendingPathComponent(".seeded")
         guard !fileManager.fileExists(atPath: seededMarker.path) else { return }
 
-        let keys: [URLResourceKey] = [.isRegularFileKey]
-        if let enumerator = fileManager.enumerator(at: bundleURL, includingPropertiesForKeys: keys) {
-            for case let url as URL in enumerator {
-                let ext = url.pathExtension.lowercased()
-                guard ext == "wav" || ext == "lrc" || ext == "png" || ext == "mp3" || ext == "m4a" else { continue }
-                let dst = folder.appendingPathComponent(url.lastPathComponent)
-                if !fileManager.fileExists(atPath: dst.path) {
-                    try? fileManager.copyItem(at: url, to: dst)
+        // 演示歌曲可能位于 bundle 根目录或 DemoMusic 子目录
+        var bundleURLs: [URL] = []
+        if let root = Bundle.main.resourceURL {
+            bundleURLs.append(root)
+            bundleURLs.append(root.appendingPathComponent("DemoMusic", isDirectory: true))
+        }
+        for bundleURL in bundleURLs {
+            let keys: [URLResourceKey] = [.isRegularFileKey]
+            if let enumerator = fileManager.enumerator(at: bundleURL, includingPropertiesForKeys: keys) {
+                for case let url as URL in enumerator {
+                    let ext = url.pathExtension.lowercased()
+                    guard ext == "wav" || ext == "lrc" || ext == "mp3" || ext == "m4a" || ext == "png" || ext == "jpg" else { continue }
+                    let dst = folder.appendingPathComponent(url.lastPathComponent)
+                    if !fileManager.fileExists(atPath: dst.path) {
+                        try? fileManager.copyItem(at: url, to: dst)
+                    }
                 }
             }
         }

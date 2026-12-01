@@ -22,7 +22,7 @@ targets:
         excludes:
           - Support/Info.plist
     resources:
-      - path: LocalMusicPlayer/Resources/DemoMusic
+      - path: LocalMusicPlayer/Resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.example.LocalMusicPlayer
