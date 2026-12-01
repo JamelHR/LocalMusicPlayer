@@ -1,0 +1,56 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: '16.2'
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+        working-directory: LocalMusicPlayer
+
+      - name: Build (unsigned)
+        run: |
+          xcodebuild build \
+            -project LocalMusicPlayer.xcodeproj \
+            -scheme LocalMusicPlayer \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            -derivedDataPath build \
+            -archivePath build/archive \
+            archive
+
+      - name: Package IPA (unsigned, for TrollStore)
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/LocalMusicPlayer.app"
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          zip -qry LocalMusicPlayer-unsigned.ipa Payload
+          ls -la LocalMusicPlayer-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LocalMusicPlayer-unsigned-ipa
+          path: LocalMusicPlayer-unsigned.ipa
+          retention-days: 30
