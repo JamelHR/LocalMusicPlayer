@@ -91,13 +91,13 @@ struct CoverBackground: View {
             let n = width * height
             // 提升一点饱和度，让背景色更贴近封面色调
             let cr = Double(r) / Double(n) / 255.0
-            let cg = Double(g) / Double(n) / 255.0
+            let cgn = Double(g) / Double(n) / 255.0
             let cb = Double(b) / Double(n) / 255.0
-            let maxc = max(cr, cg, cb)
+            let maxc = max(cr, cgn, cb)
             DispatchQueue.main.async {
                 baseColor = Color(
                     red: max(cr, maxc * 0.35),
-                    green: max(cg, maxc * 0.35),
+                    green: max(cgn, maxc * 0.35),
                     blue: max(cb, maxc * 0.35)
                 )
             }
