@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 逐行歌词视图：当前行高亮放大，其余淡化（Apple Music 风格）
+/// 逐行歌词视图：当前行白色高亮放大，相邻行按距离渐隐（Apple Music 风格）
 struct LyricsView: View {
     let lyrics: [LyricLine]
     let currentTime: TimeInterval
@@ -17,19 +17,16 @@ struct LyricsView: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 14) {
+                VStack(spacing: 16) {
                     ForEach(Array(lyrics.enumerated()), id: \.element.id) { index, line in
                         Text(line.text)
-                            .font(index == currentIndex ? .title3 : .body)
+                            .font(index == currentIndex ? .title3 : .headline)
                             .fontWeight(index == currentIndex ? .bold : .regular)
-                            .foregroundStyle(
-                                index == currentIndex
-                                    ? Color.white
-                                    : Color.white.opacity(0.45)
-                            )
+                            .foregroundStyle(opacity(for: index))
                             .id(index)
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: .infinity)
+                            .blur(radius: index == currentIndex ? 0 : 0.4)
                             .animation(.easeInOut(duration: 0.25), value: currentIndex)
                     }
                 }
@@ -41,5 +38,13 @@ struct LyricsView: View {
                 }
             }
         }
+    }
+
+    /// 当前行白色，其余按距离线性渐隐（越远越淡）
+    private func opacity(for index: Int) -> Color {
+        if index == currentIndex { return .white }
+        let distance = abs(index - currentIndex)
+        let alpha = max(0.15, 0.55 - Double(distance) * 0.12)
+        return Color.white.opacity(alpha)
     }
 }
