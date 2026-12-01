@@ -3,6 +3,7 @@ import UIKit
 import QuartzCore
 import AVFoundation
 import MediaPlayer
+import Combine
 
 /// 可选 namespace 的 matchedGeometryEffect 便捷方法（无 namespace 时不做共享元素动画）
 extension View {
@@ -27,6 +28,10 @@ struct NowPlayingView: View {
     @State private var showLyrics = false
     /// AirPlay 设备选择菜单
     @State private var showAirPlayMenu = false
+    /// 音量变化的临时动画标记（按硬件音量键时触发脉冲放大）
+    @State private var volumePulse = false
+    /// 监听系统输出音量（硬件音量键变化）
+    @StateObject private var volumeObserver = VolumeObserver()
 
     var body: some View {
         ZStack {
@@ -69,8 +74,26 @@ struct NowPlayingView: View {
         }
         .animation(.easeInOut(duration: 0.3), value: showLyrics)
         .preferredColorScheme(.dark)
-        .onAppear { ProMotionManager.shared.enableHighRefresh() }
-        .onDisappear { ProMotionManager.shared.restore() }
+        .onAppear {
+            ProMotionManager.shared.enableHighRefresh()
+            volumeObserver.start()
+        }
+        .onDisappear {
+            ProMotionManager.shared.restore()
+            volumeObserver.stop()
+        }
+        .onReceive(volumeObserver.$volume) { newVolume in
+            guard newVolume != volume else { return }
+            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                volume = newVolume
+                volumePulse = true
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                withAnimation(.easeOut(duration: 0.2)) {
+                    volumePulse = false
+                }
+            }
+        }
     }
 
     // MARK: - 封面 + 歌曲信息（点击歌手弹出菜单）
@@ -141,14 +164,13 @@ struct NowPlayingView: View {
 
     private var progressSection: some View {
         VStack(spacing: 8) {
-            Slider(
+            SlimProgressBar(
                 value: Binding(
                     get: { player.currentTime },
                     set: { player.seek(to: $0) }
                 ),
-                in: 0...max(player.duration, 1)
+                range: 0...max(player.duration, 1)
             )
-            .tint(.white)
             HStack {
                 Text(formatTime(player.currentTime))
                 Spacer()
@@ -167,10 +189,11 @@ struct NowPlayingView: View {
 
     private var volumeSection: some View {
         HStack(spacing: 14) {
-            Image(systemName: "speaker.fill")
+            // 左侧小喇叭：音量极低时显示静音图标
+            Image(systemName: volume <= 0.01 ? "speaker.slash.fill" : "speaker.fill")
                 .font(.caption)
                 .foregroundStyle(.white.opacity(0.8))
-            Slider(
+            SlimProgressBar(
                 value: Binding(
                     get: { Double(volume) },
                     set: { v in
@@ -178,12 +201,14 @@ struct NowPlayingView: View {
                         setVolume(Float(v))
                     }
                 ),
-                in: 0...1
+                range: 0...1
             )
-            .tint(.white)
-            Image(systemName: "speaker.wave.2.fill")
+            // 右侧大喇叭：随音量动态切换声波数量，按音量键时脉冲放大
+            Image(systemName: speakerIcon(for: volume))
                 .font(.caption)
                 .foregroundStyle(.white.opacity(0.8))
+                .scaleEffect(volumePulse ? 1.35 : 1.0)
+                .animation(.spring(response: 0.3, dampingFraction: 0.6), value: volumePulse)
         }
     }
 
@@ -285,4 +310,25 @@ final class ProMotionManager {
     }
 
     @objc private func tick() {}
+}
+
+/// 监听系统输出音量变化（硬件音量键 / 控制中心调节），驱动 UI 动画反馈
+final class VolumeObserver: ObservableObject {
+    @Published var volume: Float = AVAudioSession.sharedInstance().outputVolume
+    private var observation: NSKeyValueObservation?
+
+    func start() {
+        let session = AVAudioSession.sharedInstance()
+        volume = session.outputVolume
+        observation = session.observe(\.outputVolume, options: [.new]) { [weak self] session, _ in
+            DispatchQueue.main.async {
+                self?.volume = session.outputVolume
+            }
+        }
+    }
+
+    func stop() {
+        observation?.invalidate()
+        observation = nil
+    }
 }

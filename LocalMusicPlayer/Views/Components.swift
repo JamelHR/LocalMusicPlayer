@@ -138,3 +138,46 @@ struct PlaybackControls: View {
         }
     }
 }
+
+/// Apple Music 风格细线进度条：半透明轨道 + 亮白已播放段，无默认 thumb 圆形块
+struct SlimProgressBar: View {
+    @Binding var value: Double
+    var range: ClosedRange<Double>
+    var trackHeight: CGFloat = 3
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            let ratio = width * CGFloat((value - range.lowerBound) / (range.upperBound - range.lowerBound))
+            ZStack(alignment: .leading) {
+                // 未播放轨道
+                Capsule()
+                    .fill(Color.white.opacity(0.25))
+                    .frame(height: trackHeight)
+                // 已播放段
+                Capsule()
+                    .fill(Color.white)
+                    .frame(width: max(0, min(ratio, width)), height: trackHeight)
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { g in
+                        let pct = g.location.x / width
+                        let v = range.lowerBound + Double(pct) * (range.upperBound - range.lowerBound)
+                        value = min(max(v, range.lowerBound), range.upperBound)
+                    }
+            )
+        }
+        .frame(height: 24)
+    }
+}
+
+/// 根据音量大小返回对应的喇叭图标
+func speakerIcon(for volume: Float) -> String {
+    if volume <= 0.01 { return "speaker.slash.fill" }
+    if volume < 0.34 { return "speaker.wave.1.fill" }
+    if volume < 0.67 { return "speaker.wave.2.fill" }
+    return "speaker.wave.3.fill"
+}
