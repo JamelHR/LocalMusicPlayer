@@ -8,10 +8,7 @@ struct LibraryView: View {
     private let menuItems: [(String, String)] = [
         ("music.note.list", "播放列表"),
         ("mic.fill", "艺人"),
-        ("square.stack.fill", "专辑"),
-        ("music.note", "歌曲"),
-        ("music.note.list", "合辑"),
-        ("arrow.down.circle.fill", "已下载")
+        ("music.note", "歌曲")
     ]
 
     var body: some View {
@@ -48,8 +45,6 @@ struct LibraryView: View {
                     switch item.1 {
                     case "歌曲":
                         SongListView()
-                    case "专辑":
-                        AlbumListView()
                     case "艺人":
                         ArtistListView()
                     default:
